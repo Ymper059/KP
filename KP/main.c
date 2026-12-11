@@ -1,4 +1,4 @@
-#include <stdio.h>
+п»ї#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <locale.h>
@@ -6,6 +6,10 @@
 #include <windows.h>
 #endif
 #include "process.h"
+#include "stats.h"
+
+static double q_buf[N_MEAS];
+static int q_cnt = 0;
 
 static int read_choice(void)
 {
@@ -31,7 +35,7 @@ static int read_double(const char *prompt, double *v)
 
 static int ask_source(char *name, size_t n)
 {
-    printf("Имя файла: ");
+    printf("РРјСЏ С„Р°Р№Р»Р° (РїСѓСЃС‚Рѕ РёР»Рё '-' = stdin): ");
     if (!fgets(name, (int)n, stdin)) {
         return 0;
     }
@@ -48,24 +52,56 @@ static int process_stream(FILE *f, double low, double high, int verbose)
     while ((r = read_x(f, &x)) == 1) {
         count++;
         if (!is_valid_x(x)) {
-            fprintf(stderr, "Ошибка: запись %d: X=%.2f вне диапазона (%.0f; %.0f]\n",
+            fprintf(stderr, "РћС€РёР±РєР°: Р·Р°РїРёСЃСЊ %d: X=%.2f РІРЅРµ РґРёР°РїР°Р·РѕРЅР° (%.0f; %.0f]\n",
                     count, x, X_LOG_LIMIT, X_MAX);
             continue;
         }
         q = calc_quality(x);
+        if (q_cnt < N_MEAS) {
+            q_buf[q_cnt++] = q;
+        } else if (q_cnt == N_MEAS) {
+            fprintf(stderr, "РџСЂРµРґСѓРїСЂРµР¶РґРµРЅРёРµ: РЅР°РєРѕРїР»РµРЅРѕ %d Р·РЅР°С‡РµРЅРёР№ Q, РѕСЃС‚Р°Р»СЊРЅС‹Рµ РЅРµ СЃРѕС…СЂР°РЅСЏСЋС‚СЃСЏ\n", N_MEAS);
+            q_cnt++;
+        }
         st = check_state(x, low, high);
         print_state(x, q, st, verbose);
     }
     if (r == 0) {
-        fprintf(stderr, "Ошибка: в данных встретилось не число (запись %d)\n", count + 1);
+        fprintf(stderr, "РћС€РёР±РєР°: РІ РґР°РЅРЅС‹С… РІСЃС‚СЂРµС‚РёР»РѕСЃСЊ РЅРµ С‡РёСЃР»Рѕ (Р·Р°РїРёСЃСЊ %d)\n", count + 1);
         return 0;
     }
     if (count == 0) {
-        fprintf(stderr, "Ошибка: нет ни одной записи\n");
+        fprintf(stderr, "РћС€РёР±РєР°: РЅРµС‚ РЅРё РѕРґРЅРѕР№ Р·Р°РїРёСЃРё\n");
         return 0;
     }
-    printf("Обработано записей: %d\n", count);
+    printf("РћР±СЂР°Р±РѕС‚Р°РЅРѕ Р·Р°РїРёСЃРµР№: %d\n", count);
     return 1;
+}
+
+static void show_stats(void)
+{
+    int n = q_cnt > N_MEAS ? N_MEAS : q_cnt;
+    int len = STAT_TO - STAT_FROM + 1;
+    const double *seg;
+    double peak;
+
+    if (n == 0) {
+        fprintf(stderr, "РћС€РёР±РєР°: РЅРµС‚ РЅР°РєРѕРїР»РµРЅРЅС‹С… Р·РЅР°С‡РµРЅРёР№ Q (СЃРЅР°С‡Р°Р»Р° РѕР±СЂР°Р±РѕС‚Р°Р№С‚Рµ РґР°РЅРЅС‹Рµ)\n");
+        return;
+    }
+    if (n < STAT_TO) {
+        fprintf(stderr, "РћС€РёР±РєР°: РґР»СЏ Р°РЅР°Р»РёР·Р° Q[%d..%d] РЅСѓР¶РЅРѕ РјРёРЅРёРјСѓРј %d Р·РЅР°С‡РµРЅРёР№, РЅР°РєРѕРїР»РµРЅРѕ: %d\n",
+                STAT_FROM, STAT_TO, STAT_TO, n);
+        return;
+    }
+    seg = &q_buf[STAT_FROM - 1];
+    printf("РЎС‚Р°С‚РёСЃС‚РёРєР° РїРѕ Q[%d..%d] (РЅР°РєРѕРїР»РµРЅРѕ Р·РЅР°С‡РµРЅРёР№: %d)\n", STAT_FROM, STAT_TO, n);
+    printf("Р§РёСЃР»Рѕ Р»РѕРєР°Р»СЊРЅС‹С… РјР°РєСЃРёРјСѓРјРѕРІ: %d\n", count_local_max(seg, len));
+    if (max_peak(seg, len, &peak)) {
+        printf("РњР°РєСЃРёРјР°Р»СЊРЅС‹Р№ РїРёРє: %.2f\n", peak);
+    } else {
+        printf("РњР°РєСЃРёРјР°Р»СЊРЅС‹Р№ РїРёРє: РЅРµС‚ (Р»РѕРєР°Р»СЊРЅС‹С… РјР°РєСЃРёРјСѓРјРѕРІ РЅРµ РЅР°Р№РґРµРЅРѕ)\n");
+    }
 }
 
 static void run(double low, double high, int verbose)
@@ -76,15 +112,16 @@ static void run(double low, double high, int verbose)
     if (!ask_source(name, sizeof name)) {
         return;
     }
+    q_cnt = 0;
     if (name[0] == '\0' || strcmp(name, "-") == 0) {
-        printf("Вводите числа\n");
+        printf("Р’РІРѕРґРёС‚Рµ С‡РёСЃР»Р°, РєРѕРЅРµС† РІРІРѕРґР° - Ctrl+Z (Windows) / Ctrl+D\n");
         process_stream(stdin, low, high, verbose);
         clearerr(stdin);
         return;
     }
     f = fopen(name, "r");
     if (f == NULL) {
-        fprintf(stderr, "Ошибка: не удалось открыть файл '%s'\n", name);
+        fprintf(stderr, "РћС€РёР±РєР°: РЅРµ СѓРґР°Р»РѕСЃСЊ РѕС‚РєСЂС‹С‚СЊ С„Р°Р№Р» '%s'\n", name);
         return;
     }
     process_stream(f, low, high, verbose);
@@ -102,15 +139,16 @@ int main(void)
 #endif
     setlocale(LC_ALL, "");
 
-    printf("Программа мониторинга температуры реактора.\n");
-    printf("Вычисляет показатель качества Q и состояние по ряду измерений X.\n");
+    printf("РџСЂРѕРіСЂР°РјРјР° РјРѕРЅРёС‚РѕСЂРёРЅРіР° С‚РµРјРїРµСЂР°С‚СѓСЂС‹ СЂРµР°РєС‚РѕСЂР°.\n");
+    printf("Р’С‹С‡РёСЃР»СЏРµС‚ РїРѕРєР°Р·Р°С‚РµР»СЊ РєР°С‡РµСЃС‚РІР° Q Рё СЃРѕСЃС‚РѕСЏРЅРёРµ РїРѕ СЂСЏРґСѓ РёР·РјРµСЂРµРЅРёР№ X.\n");
 
     for (;;) {
-        printf("\n1. Обработать данные (файл / stdin)\n"
-               "2. Границы нормы (сейчас %.1f .. %.1f)\n"
-               "3. Режим вывода (сейчас: %s)\n"
-               "0. Выход\n> ",
-               low, high, verbose ? "подробно с Q" : "только состояние");
+        printf("\n1. РћР±СЂР°Р±РѕС‚Р°С‚СЊ РґР°РЅРЅС‹Рµ (С„Р°Р№Р» / stdin)\n"
+               "2. Р“СЂР°РЅРёС†С‹ РЅРѕСЂРјС‹ (СЃРµР№С‡Р°СЃ %.1f .. %.1f)\n"
+               "3. Р РµР¶РёРј РІС‹РІРѕРґР° (СЃРµР№С‡Р°СЃ: %s)\n"
+               "4. РЎС‚Р°С‚РёСЃС‚РёРєР° РїРѕ РЅР°РєРѕРїР»РµРЅРЅС‹Рј Q\n"
+               "0. Р’С‹С…РѕРґ\n> ",
+               low, high, verbose ? "РїРѕРґСЂРѕР±РЅРѕ СЃ Q" : "С‚РѕР»СЊРєРѕ СЃРѕСЃС‚РѕСЏРЅРёРµ");
         choice = read_choice();
         if (choice == 0) {
             break;
@@ -118,18 +156,20 @@ int main(void)
             run(low, high, verbose);
         } else if (choice == 2) {
             double l, h;
-            if (read_double("Нижняя граница: ", &l) && read_double("Верхняя граница: ", &h) && l < h) {
+            if (read_double("РќРёР¶РЅСЏСЏ РіСЂР°РЅРёС†Р°: ", &l) && read_double("Р’РµСЂС…РЅСЏСЏ РіСЂР°РЅРёС†Р°: ", &h) && l < h) {
                 low = l;
                 high = h;
             } else {
-                fprintf(stderr, "Ошибка: некорректные границы\n");
+                fprintf(stderr, "РћС€РёР±РєР°: РЅРµРєРѕСЂСЂРµРєС‚РЅС‹Рµ РіСЂР°РЅРёС†С‹\n");
             }
         } else if (choice == 3) {
-            if (read_double("1 - подробно, 0 - только состояние: ", &v)) {
+            if (read_double("1 - РїРѕРґСЂРѕР±РЅРѕ, 0 - С‚РѕР»СЊРєРѕ СЃРѕСЃС‚РѕСЏРЅРёРµ: ", &v)) {
                 verbose = (v != 0.0);
             }
+        } else if (choice == 4) {
+            show_stats();
         } else {
-            fprintf(stderr, "Ошибка: неизвестный пункт меню\n");
+            fprintf(stderr, "РћС€РёР±РєР°: РЅРµРёР·РІРµСЃС‚РЅС‹Р№ РїСѓРЅРєС‚ РјРµРЅСЋ\n");
         }
     }
     return EXIT_SUCCESS;
