@@ -1,4 +1,4 @@
-п»ї#include <math.h>
+#include <math.h>
 #include "process.h"
 
 #define A1 3.0
@@ -54,14 +54,14 @@ void print_state(double x, double q, enum state st, int verbose)
     const char *text;
 
     switch (st) {
-    case STATE_LOW:    text = "С‚РµРјРїРµСЂР°С‚СѓСЂР° РЅРёР¶Рµ РЅРѕСЂРјС‹"; break;
-    case STATE_NORMAL: text = "С‚РµРјРїРµСЂР°С‚СѓСЂР° РІ РЅРѕСЂРјРµ";    break;
-    case STATE_HIGH:   text = "С‚РµРјРїРµСЂР°С‚СѓСЂР° РІС‹С€Рµ РЅРѕСЂРјС‹"; break;
-    default:           text = "РѕС€РёР±РєР° РґР°РЅРЅС‹С…";          break;
+    case STATE_LOW:    text = "температура ниже нормы"; break;
+    case STATE_NORMAL: text = "температура в норме";    break;
+    case STATE_HIGH:   text = "температура выше нормы"; break;
+    default:           text = "ошибка данных";          break;
     }
     if (verbose) {
-        printf("X = %.2f, Q = %.2f, СЃРѕСЃС‚РѕСЏРЅРёРµ: %s\n", x, q, text);
+        printf("X = %.2f, Q = %.2f, состояние: %s\n", x, q, text);
     } else {
-        printf("X = %.2f, СЃРѕСЃС‚РѕСЏРЅРёРµ: %s\n", x, text);
+        printf("X = %.2f, состояние: %s\n", x, text);
     }
 }
